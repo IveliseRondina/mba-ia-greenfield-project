@@ -35,7 +35,11 @@ docker compose exec nestjs-api npm run start:dev
 
 Services:
 - `nestjs-api` — NestJS API, port `3000`
+- `video-worker` — Standalone NestJS BullMQ worker (`src/worker.ts`) with `ffmpeg`/`ffprobe` (`Dockerfile.worker`)
 - `db` — PostgreSQL 17, port `5432`, database `streamtube`, user/password `streamtube`
+- `mailpit` — SMTP (`1025`) & Web UI (`8025`)
+- `minio` (+ `minio-init`) — S3-compatible object storage (`9000` API, `9001` Console), bucket `streamtube`
+- `redis` — Redis 7 (`6379`) backing BullMQ queue `video-processing`
 
 All verification and teardown commands run on the **host machine**:
 
@@ -64,6 +68,8 @@ docker compose down
 npm run start:dev                        # Dev server with hot-reload
 npm run build                            # Compile to dist/
 npm run start:prod                       # Run compiled build
+npm run start:worker:dev                 # Run video processing worker (ts-node)
+npm run start:worker                     # Run compiled video processing worker
 
 npm test                                 # Unit tests
 npm run test:watch                       # Unit tests in watch mode

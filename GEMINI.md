@@ -12,7 +12,7 @@ More info in the project overview: [docs/project-plan.md](docs/project-plan.md)
 
 This is a monorepo with two main areas:
 
-- `nestjs-project/` — Backend API (NestJS 11, TypeScript, Express). Contains modules for auth, users, channels, mail, videos, etc.
+- `nestjs-project/` — Backend API (NestJS 11, TypeScript, Express) and standalone video worker (`src/worker.ts`). Contains modules for `auth`, `users`, `channels`, `mail`, `storage`, `videos`, `worker`, `common`, `config`, `database`, and `swagger`.
 - `docs/` — Project documentation, architecture diagrams, technical decisions, and phase planning.
 - `next-frontend/` — Frontend (Next.js, Phases 01–02).
 - `.agents/` — Antigravity AI foundation (ported from `.claude/`):
@@ -27,11 +27,18 @@ See `docs/diagrams/software-arch.mermaid` for the full diagram. Key containers:
 
 - **Frontend** (Next.js) → calls API via REST, streams from Object Storage
 - **API** (Nest.js) → business rules, auth, reads/writes DB, uploads to storage, publishes jobs to queue, sends emails
-- **Video Worker** (FFmpeg) → consumes jobs from queue, processes videos, updates DB and storage
-- **Database** (PostgreSQL) → users, channels, videos, comments, likes
-- **Object Storage** (S3/MinIO) → video files and thumbnails
-- **Message Queue** (TBD) → video processing job queue
-- **Email Service** (SMTP) → account confirmation and password recovery
+- **Video Worker** (`video-worker`, NestJS standalone context `src/worker.ts` + FFmpeg/ffprobe via `child_process.execFile`) → consumes `video-processing` jobs from BullMQ, extracts duration/metadata, generates JPEG thumbnails, updates DB and MinIO/S3
+- **Database** (PostgreSQL 17, service `db`) → `users`, `channels`, `refresh_tokens`, `verification_tokens`, `videos`
+- **Object Storage** (S3-compatible / MinIO, service `minio` + `minio-init`, bucket `streamtube`) → video files (`videos/{videoId}/original.{ext}`) and thumbnails (`thumbnails/{videoId}/thumb.jpg`)
+- **Message Queue** (Redis 7 + BullMQ, service `redis`, queue `video-processing`) → video processing job queue with 3 retries and exponential backoff
+- **Email Service** (SMTP / Mailpit, service `mailpit`) → account confirmation and password recovery
+
+## Videos Module (Phase 03)
+
+- **Modules:** `StorageModule` (`src/storage/` — `@aws-sdk/client-s3` + `@aws-sdk/s3-request-presigner`), `VideosModule` (`src/videos/`), and `WorkerModule` (`src/worker/` + `src/worker.ts`).
+- **Upload Strategy (up to 10GB):** S3 Multipart Upload with presigned URLs (`POST /videos/uploads/initiate` pre-registers `Video` as `draft` with a unique 11-char base64url `slug`, `POST /videos/:id/uploads/presign-parts` signs additional chunks, `POST /videos/:id/uploads/complete` completes multipart upload, transitions to `processing`, and enqueues `process-video` on BullMQ; `POST /videos/:id/uploads/abort` aborts and removes the draft). Zero video bytes pass through the NestJS API.
+- **Public Playback & Delivery (`@Public()`):** `GET /videos/:slug` (metadata), `GET /videos/:slug/stream` (HTTP Range `206 Partial Content` streamed directly from S3/MinIO), `GET /videos/:slug/download` (`Content-Disposition: attachment`), and `GET /videos/:slug/thumbnail` (`image/jpeg`).
+- **Status Lifecycle:** `draft` → `processing` → `ready` | `failed` (persisted in `videos.status` with `videos.processing_error` on permanent failure).
 
 ## Docker Networking
 
