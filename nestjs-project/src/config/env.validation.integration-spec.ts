@@ -37,3 +37,29 @@ describe('envValidationSchema — SWAGGER_ENABLED', () => {
     expect(value.SWAGGER_ENABLED).toBe('false');
   });
 });
+
+describe('envValidationSchema — Storage and Queue (Phase 03)', () => {
+  it('should apply Docker-service defaults for storage and queue vars', () => {
+    const { value, error } = validate({});
+    expect(error).toBeUndefined();
+    expect(value.S3_ENDPOINT).toBe('http://minio:9000');
+    expect(value.S3_BUCKET).toBe('streamtube');
+    expect(value.S3_FORCE_PATH_STYLE).toBe('true');
+    expect(value.UPLOAD_MAX_SIZE_BYTES).toBe(10737418240);
+    expect(value.UPLOAD_PART_SIZE_BYTES).toBe(10485760);
+    expect(value.REDIS_HOST).toBe('redis');
+    expect(value.REDIS_PORT).toBe(6379);
+  });
+
+  it('should reject UPLOAD_PART_SIZE_BYTES below S3 5MB minimum', () => {
+    const { error } = validate({ UPLOAD_PART_SIZE_BYTES: '1048576' });
+    expect(error).toBeDefined();
+    expect(error!.message).toContain('UPLOAD_PART_SIZE_BYTES');
+  });
+
+  it('should reject invalid S3_ENDPOINT URI', () => {
+    const { error } = validate({ S3_ENDPOINT: 'not-a-uri' });
+    expect(error).toBeDefined();
+    expect(error!.message).toContain('S3_ENDPOINT');
+  });
+});
